@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Architecture &amp; Trade-offs — In-memory Account Ledger Core</title>
+<style>
+  @page {
+    size: A4;
+    margin: 15mm 15mm 17mm 15mm;
+    @bottom-left {
+      content: "Architecture & Trade-offs · In-memory account ledger core";
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 7.2pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 7.2pt;
+      color: #64748b;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: Charter, Georgia, "Times New Roman", serif;
+    font-size: 9.45pt;
+    line-height: 1.36;
+    color: #17212b;
+  }
+
+  header {
+    border-bottom: 2.2pt solid #0b4f6c;
+    padding-bottom: 3.2mm;
+    margin-bottom: 4.2mm;
+  }
+
+  .kicker {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 7.2pt;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: #0b4f6c;
+    margin-bottom: 1.6mm;
+  }
+
+  h1 {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 24pt;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: #102a43;
+    margin: 0 0 1.6mm;
+    font-weight: 700;
+  }
+
+  .subtitle {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 11pt;
+    color: #334e68;
+    margin: 0 0 2.6mm;
+    font-weight: 400;
+  }
+
+  .meta {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 8pt;
+    color: #62748a;
+    display: flex;
+    justify-content: space-between;
+    gap: 12mm;
+  }
+
+  .intro {
+    font-size: 9.9pt;
+    color: #243b53;
+    margin: 0 0 4mm;
+  }
+
+  h2 {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 13.2pt;
+    line-height: 1.18;
+    color: #0b4f6c;
+    margin: 5.2mm 0 2.2mm;
+    padding-bottom: 1.3mm;
+    border-bottom: 0.8pt solid #9fb3c8;
+    break-after: avoid;
+  }
+
+  h2 .num {
+    color: #829ab1;
+    margin-right: 2.2mm;
+    font-weight: 600;
+  }
+
+  h3 {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 9.6pt;
+    color: #102a43;
+    margin: 3mm 0 1.1mm;
+    break-after: avoid;
+  }
+
+  p {
+    margin: 0 0 2.15mm;
+  }
+
+  strong { color: #102a43; }
+  em { color: #243b53; }
+
+  .mono {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.86em;
+    background: #f0f4f8;
+    padding: 0 0.45mm;
+    border-radius: 1.5px;
+    color: #243b53;
+  }
+
+  .verdict {
+    background: #f3f7fa;
+    border-left: 2.6pt solid #0b4f6c;
+    padding: 2.4mm 3mm 2.4mm 3mm;
+    margin: 0 0 2.7mm;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 8.65pt;
+    line-height: 1.36;
+  }
+
+  .verdict p { margin: 0 0 1.25mm; }
+  .verdict p:last-child { margin-bottom: 0; }
+  .verdict .label {
+    font-weight: 700;
+    color: #0b4f6c;
+  }
+
+  .control {
+    background: #fff8e8;
+    border-left: 2.8pt solid #b7791f;
+    padding: 2.5mm 3mm;
+    margin: 2.7mm 0 1mm;
+    font-size: 9.2pt;
+    line-height: 1.38;
+  }
+
+  .control .label {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 8.2pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #8a5a12;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 0.8mm;
+  }
+
+  ul {
+    margin: 0 0 2.2mm;
+    padding-left: 4.2mm;
+  }
+
+  li {
+    margin: 0 0 1.1mm;
+    padding-left: 0.4mm;
+  }
+
+  li:last-child { margin-bottom: 0; }
+
+  .lead-in {
+    margin-bottom: 1.2mm;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 8.05pt;
+    line-height: 1.31;
+    margin: 1.3mm 0 2.4mm;
+  }
+
+  thead { display: table-header-group; }
+
+  th {
+    text-align: left;
+    vertical-align: bottom;
+    background: #e7eff4;
+    color: #102a43;
+    font-weight: 700;
+    padding: 1.55mm 1.9mm;
+    border-top: 0.9pt solid #0b4f6c;
+    border-bottom: 0.9pt solid #0b4f6c;
+  }
+
+  td {
+    vertical-align: top;
+    padding: 1.45mm 1.9mm;
+    border-bottom: 0.45pt solid #cfdbe4;
+  }
+
+  tr { break-inside: avoid; }
+  tbody tr:nth-child(even) td { background: #fafcfd; }
+  td:first-child { color: #102a43; }
+  .cut-lead { font-weight: 700; color: #102a43; }
+
+  .lifecycle td:first-child { width: 19%; }
+  .lifecycle td:nth-child(2) { width: 33%; }
+  .cuts td:first-child { width: 47%; }
+  .cuts td:nth-child(2) { width: 53%; }
+
+  .closing {
+    margin-top: 3.2mm;
+    padding-top: 2mm;
+    border-top: 0.7pt solid #9fb3c8;
+    font-size: 9.25pt;
+    color: #243b53;
+  }
+
+  .small { font-size: 8.4pt; color: #486581; }
+  .nowrap { white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="kicker">24 December 2026</div>
+  <h1>Architecture &amp; Trade-offs</h1>
+  <div class="subtitle">In-memory, append-only account ledger core — Java 8 implementation</div>
+  <div class="meta">
+    <span>Companion to the Java repository and its rule-level notes</span>
+  </div>
+</header>
+
+<p class="intro">This note is about production consequences, not behaviour. The event stream and the accounting rules are defined in the code and the other submission documents and are not repeated here. The implementation is deliberately small: one process, one append-only log, balances derived by summing that log, and a single deterministic replay. Each section starts from that shape and asks what changes when it meets a regulated, always-on bank.</p>
+
+<h2><span class="num">1</span>Append-only at scale</h2>
+
+<div class="verdict">
+  <p><span class="label">First to break at 100×.</span> The read path, not storage. Balance and hold checks scan history, so the balance-checking part of replay is roughly quadratic in the number of events and each authorization or close gets slower as the log grows.</p>
+  <p><span class="label">Where state runs unbounded.</span> Every event, entry, authorization (declined and settled included), transition, fee, accrual, error and daily snapshot stays in heap for the engine's lifetime. Nothing is sealed, archived or paged.</p>
+  <p><span class="label">Cheapest structural change.</span> Keep the log as truth and add a disposable per-account value-date projection (prefix sums) plus an integer active-hold counter. That removes the scans without changing the event model. Period checkpoints and hot/cold separation are the next step for memory.</p>
+</div>
+
+<p>Be precise about the literal number. At 100× the sample's event count—roughly a thousand events—the current code does not fail: it fits easily in memory and finishes in negligible time. What fails is the slope. <span class="mono">currentLedgerBalance()</span> sums every entry, <span class="mono">activeHoldsTotal()</span> iterates every authorization ever recorded, and each day close repeats balance scans per account. With <em>N</em> events and balance-checking activity in the mix, replay does O(<em>N</em>²) entry visits; the 100× case is roughly 10,000× the scan work of the sample. Past a few million events the same shape becomes a latency and recovery problem, not a rounding error.</p>
+
+<p>State grows without bound in more places than the log. <span class="mono">entries</span> and the <span class="mono">events</span>/<span class="mono">eventsById</span> pair grow forever; <span class="mono">authorizations</span> keeps declined and settled records; <span class="mono">authTransitions</span>, <span class="mono">fees</span>, <span class="mono">accruals</span>, <span class="mono">errors</span>, <span class="mono">feeKeys</span>, <span class="mono">reversedTargets</span> and the per-day <span class="mono">DayReport</span> snapshots all live for the engine's life. Only approved authorizations count towards a hold, but <span class="mono">activeHoldsTotal()</span> still walks every authorization record to decide that. In production, retaining audit data for years is an obligation; keeping it all on the hot heap is not.</p>
+
+<p>The cheapest fix is a read model, not a rewrite. On each append, update (a) a per-account prefix-sum structure over value dates—daily buckets and a Fenwick tree, or an ordered map if the calendar is sparse—so that <span class="mono">balance(valueDate &lt;= D)</span> costs O(log <em>D</em>) rather than O(<em>N</em>), and (b) a per-account <span class="mono">activeHoldMinor</span> counter, adjusted on approval, settlement, expiry or void, so availability is O(1). Keep an event-to-entry index for reversals. The log remains the only source of truth; projections are disposable and rebuildable. Reports or tests that ask for a historical <span class="mono">postedThrough</span> need one projection version per close (or per posting day) instead of a fresh scan. That defers the latency cliff at modest complexity. It does not defer memory: the next structural step is a period-close checkpoint plus immutable log segments moved to cold, retention-governed storage, leaving only the open period and live holds in heap.</p>
+
+<h2><span class="num">2</span>Value-dated entries in production</h2>
+
+<p>A value date earlier than the posting day means the ledger has two pasts: what it reported at each close, and what its history looks like after later entries are applied. The implementation makes that split explicit. Fees and daily accruals freeze at the close using only what was booked then; a later backdated entry changes a value-date view without reopening the close. In an in-memory exercise that is a defensible line between restatement and path dependence. In a UAE-licensed bank, the gap between as-reported and restated history is a control, reporting and customer-treatment surface.</p>
+
+<p class="lead-in"><strong>Operational surface.</strong></p>
+<ul>
+  <li><strong>Close and cut-off.</strong> Corrections, late clearing, dispute adjustments and reversals arrive after their economic date. Operations needs a locked-period calendar, explicit end-of-day cut-offs on UAE business days, and a governed route for backdated items. If any upstream system can insert a prior-dated entry, the daily close becomes advisory.</li>
+  <li><strong>Statements and channels.</strong> A later backdated correction can change an earlier date's balance without changing an already-issued statement. Mobile banking, call-centre screens and dispute evidence must distinguish posting date from value date and state which view is displayed. Fee or interest differences caused by the path-dependent policy need a disclosure and redress route, not just an explanation to the customer.</li>
+  <li><strong>Reconciliation and accounting close.</strong> A subledger that can restate history breaks feeds to the general ledger and suspense accounts unless “as reported” and “restated” are separate, reconcilable outputs. Under IFRS, late value-dated items require judgement about prior-period adjustment versus current-period correction; IFRS 9 expected-credit-loss staging also depends on days past due and can move when historical balances move. Prudential and statistical returns submitted earlier cannot quietly change underneath the regulator.</li>
+  <li><strong>Evidence and retention.</strong> Audit and supervisory review need to reconstruct an individual transaction and explain why a prior date changed. Keep the original event, its approval, the as-reported snapshot and the restatement output together for the retention period, with access controls and an audit log over who viewed or changed them.</li>
+</ul>
+
+<p><strong>Regulatory frame.</strong> In the UAE, the relevant surface includes the CBUAE Consumer Protection Regulation (C 8/2020) and its Standards—monthly account statements with opening and closing balances, transactions and fee/interest breakdowns, transparent fee disclosure and a complaints process—together with CBUAE record-keeping and AML-CFT rules requiring records for at least five years, sufficient to reconstruct transactions and promptly available to authorities. Customer data access and storage also engage the UAE Personal Data Protection Law. Prudential reporting and IFRS financial statements add a period-close dimension: a value-dated entry arriving after close can alter balances, ECL staging and profit attribution. The path-dependent accrual choice in this engine is therefore an accounting-policy decision for finance, risk and compliance; it must be signed off and disclosed as such, not left as an implementation detail.</p>
+
+<div class="control">
+  <span class="label">Control to add before go-live</span>
+  <strong>A locked-period backdating gate.</strong> Any entry whose value date precedes its posting day—or falls in a closed accounting period—is rejected unless it carries a maker-checker approval with a reason code, source reference and second approver. The approval is stored alongside the immutable entry, and closed-day snapshots never change. On acceptance, the engine emits a restatement report showing as-reported versus restated balances and any fee or interest impact for finance and customer remediation. One gate forces every backdated item into a governed path instead of letting it enter through whichever upstream system can reach the posting API.
+</div>
+
+<h2><span class="num">3</span>Authorization lifecycle</h2>
+
+<p>The Java model has three states—APPROVED, DECLINED and SETTLED—and creates a hold only for an approved authorization. I take a matching settlement to be a full-amount capture of the hold; that path is already implemented. The other ways an authorization can finish are below. Two of them, expiry and void, are not implemented today: an approved hold has no exit other than a single settlement, so an abandoned hold remains active indefinitely. That is the authorization-lifecycle version of the unbounded state in Section 1 and the most important gap to close.</p>
+
+<table class="lifecycle">
+  <thead>
+    <tr>
+      <th>How it ends</th>
+      <th>Real-world scenario</th>
+      <th>System behaviour to mandate</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Declined at creation</strong><br><span class="small">never becomes active</span></td>
+      <td>Card or transfer request exceeds available balance once existing holds are counted; or the issuer declines for another policy reason.</td>
+      <td>Terminal DECLINED with a reason; no hold and no ledger entry; never settleable; the decision can be retrieved under an idempotency key. Already implemented for available-balance declines.</td>
+    </tr>
+    <tr>
+      <td><strong>Partial capture</strong><br><span class="small">settled below the hold</span></td>
+      <td>Hotel incidentals, restaurant tip or fuel: the final claim is lower than the pre-authorization.</td>
+      <td>Book the actual debit, mark SETTLED and release the entire hold; one capture closes the authorization. Already implemented. Do not leave the unused remainder held.</td>
+    </tr>
+    <tr>
+      <td><strong>Expired / abandoned</strong><br><span class="small">not implemented</span></td>
+      <td>Merchant never clears; customer abandons checkout; the card scheme's authorization window lapses.</td>
+      <td>A scheduled job at a configurable scheme/product deadline moves APPROVED to EXPIRED, releases the hold, writes an audit transition and books no ledger entry; retries are idempotent. Any later capture is rejected. This must be added.</td>
+    </tr>
+    <tr>
+      <td><strong>Voided, cancelled or manually released</strong><br><span class="small">not implemented</span></td>
+      <td>Merchant voids the authorization; customer cancels; issuer reverses it; merchant re-authorizes for a different amount; operations releases a stuck hold after an incident or account closure.</td>
+      <td>Only an authenticated cancellation or release command may move APPROVED to VOIDED (or RELEASED), release the hold and record actor, reason and approval. No ledger entry; later captures rejected; manual releases need maker-checker. This must be added.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="lead-in"><strong>Attempts that must not end or mutate an authorization.</strong> These are rejection paths, not terminal outcomes; the mandated result is always “no ledger entry, no silent resurrection.”</p>
+<ul>
+  <li><strong>Over-capture:</strong> a capture above the hold, or above the remaining hold if cumulative captures are allowed. The engine rejects it (<span class="mono">SETTLEMENT_EXCEEDS_HOLD</span>) and keeps the authorization active. Mandate the same, with an incremental authorization required for the excess; never let a capture draw funds beyond the approved limit.</li>
+  <li><strong>Late or duplicate capture after a terminal state:</strong> clearing arrives after expiry, void, decline or settlement. The engine rejects it (<span class="mono">AUTH_NOT_ACTIVE</span>) and books nothing; add an idempotent response and an exception queue or claims path.</li>
+  <li><strong>Unknown authorization:</strong> no authorization record exists. Reject it (<span class="mono">UNKNOWN_AUTHORIZATION</span>); never auto-create an authorization and never post a debit.</li>
+  <li><strong>Duplicate or conflicting authorization ID:</strong> the current engine errors on any duplicate. Production should return the original decision for an identical retry and reject a same-ID, different-payload request as a conflict; a retry must never open a second hold.</li>
+  <li><strong>Account or currency mismatch:</strong> reject before any state change. Keep the existing validation behaviour.</li>
+  <li><strong>Multiple partial captures:</strong> the current model cannot do them; the first capture closes the authorization. Until a product decision changes that, reject a second capture against the closed authorization with <span class="mono">AUTH_NOT_ACTIVE</span>. If the product needs split shipment or incremental billing, implement cumulative captures against a remaining hold with its own expiry before launch; do not improvise that rule in production.</li>
+</ul>
+
+<h2><span class="num">4</span>What you cut and why</h2>
+
+<p>The build keeps what is needed to make the accounting argument and removes everything a bank needs around it. The table lists those cuts, including the less obvious ones. Each is a risk consciously deferred, not a claim that the exercise is production-ready.</p>
+
+<table class="cuts">
+  <thead>
+    <tr>
+      <th>Simplification in this build</th>
+      <th>Production risk it defers</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="cut-lead">In-memory only; no persistence or recovery.</span> No event store, write-ahead log, fsync, replication, backup, snapshot or restart path; <span class="mono">replay()</span> is one-shot.</td>
+      <td>Process loss erases the ledger and its audit trail; no RPO/RTO and no proof of completeness. A real system needs a durable append-only log with idempotent writes, replication, checkpoints and tested restores.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Single-threaded batch replay; no concurrency or idempotency contract.</span> One engine runs once, collections are unsynchronised, and availability is checked then acted on without a version.</td>
+      <td>Two concurrent authorizations can both pass against the same balance; duplicate submissions double-post; posting races with holds and closes. Needs per-account serialisation or optimistic stream versions, idempotency keys and atomic units of work.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Linear scans and unbounded hot state.</span> Full-history scans for balances, holds and event lookups; every entry, authorization, transition, report and error stays in heap.</td>
+      <td>Latency and memory grow without bound; recovery time and eventual out-of-memory (Section 1). Indexed projections, checkpoints and hot/cold archival defer it.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Whole-day, fixed-window time model.</span> Only integer posting days and a six-day window; no timestamps, time zones, business calendars, cut-offs or holidays; ties use a synthetic stream index; no general backdating gate or value-date validation.</td>
+      <td>Transactions near cut-offs or on UAE weekends and holidays are misdated; scheme expiry and end-of-day order differ; real timestamps need a deterministic ordering rule. Needs UTC event time plus posting sequence, a business calendar, a locked close and the gate in Section 2.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Fixed accounts, products and currencies; no account lifecycle.</span> Two accounts with zero opening balances; no account opening, closing, freeze or dormancy, no customer or product master, limits, statements or per-product pricing.</td>
+      <td>Postings can hit ineligible or closed accounts; there is no product or limit control; the model cannot serve a real portfolio. Needs reference data, an account state machine and product rules.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Single-sided customer entries; no general ledger or double entry.</span> Every posting is one signed line on a customer account; there is no counterpart for fee income, interest expense, settlement clearing or suspense, and no chart of accounts or trial balance.</td>
+      <td>The subledger cannot prove that it balances or reconcile to the bank's financial statements. Needs journal pairs, a GL mapping and automated subledger-to-GL reconciliation.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Narrow money and FX model.</span> <span class="mono">long</span> minor units, two currencies, no FX conversion or revaluation, no arbitrary-precision aggregates, and no rounding policy beyond daily interest.</td>
+      <td>Multi-currency accounts and FX positions are unsupported; aggregate overflow or product-specific rounding eventually bites. Needs a currency registry, audited FX rates, dual-currency/GL treatment and amount bounds.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">One fixed overdraft-fee policy.</span> A single hard-coded fee amount applied by a fixed calendar-day rule, once per account-day; no intraday assessment, caps, waivers, refunds, tiers, tax or restatement. The amount is applied in whichever currency the account uses.</td>
+      <td>Fees can be wrong or unfair after corrections, intraday exposure is unpriced, and any policy change needs code. Needs a versioned product/fee engine with waiver and refund entries, approvals, and fee reversal inside the restatement policy.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">One fixed interest policy, with path-dependent accruals.</span> A single hard-coded flat daily rate, one rounding convention, positive closing balances only and one capitalisation; no rate changes, day-count variants, compounding, tax/withholding or restatement. Closed days are frozen; the failing design-tension test marks the boundary.</td>
+      <td>Interest income/expense and customer returns can diverge from restated balances; IFRS accrual and tax reporting need more than this. Needs rate configuration, an accrued-interest subledger, a signed-off restatement policy and tax reporting.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Thin authorization lifecycle.</span> No expiry, void/cancel, incremental authorization, manual release or multi-capture; approved holds persist until one capture no greater than the hold; declined and settled records are never archived.</td>
+      <td>Abandoned holds lock customer funds indefinitely; split-shipment, tip-adjustment and fuel flows fail; operations has no governed release path. Needs the expiry/void transitions, idempotent scheme messaging and exception handling in Section 3.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Settlement and dispute simplification.</span> No card or clearing scheme files, settlement windows, chargebacks, refunds, representments, scheme fees, merchant identifiers or clearing reconciliation; settlement is final at posting.</td>
+      <td>Real clearing messages, duplicates and late files have no safe processing path; chargebacks and customer redress cannot be represented. Needs scheme integration, settlement state tracking, explicit refund and chargeback entries, and reconciliation.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Reversal is one net entry against one target.</span> Only the target event's own net entries are reversed; one reversal per target; no cascading fee or interest correction, partial reversal, approval workflow or explicit restatement entries.</td>
+      <td>A customer is not made whole for fees or interest caused by a corrected transaction; corrections become manual adjustments outside the log. Needs an adjustment and restatement model with reason codes and approvals.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Thin operational error handling.</span> Business errors are collected in memory and replay continues; no dead-letter queue, retry policy, alerting, reconciliation dashboard, runbook or operator UI; programming errors throw.</td>
+      <td>Rejected transactions can be overlooked or lost on restart; incidents have no durable evidence or replay path. Needs a durable error and exception queue, alerting, metrics, reconciliation and runbooks.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Reporting, security and compliance are out of scope.</span> Output is a text report; there is no statement renderer, versioned report store, RBAC, encryption, tamper-evident archive, maker-checker workflow, KYC/AML/sanctions screening, fraud monitoring or tax reporting.</td>
+      <td>Unauthorised access or change, non-compliant statements and records, AML/CFT and sanctions gaps, and no evidential audit trail. Needs IAM, encryption, segregation of duties, screening and monitoring integrations, versioned reporting, and retention with legal hold.</td>
+    </tr>
+    <tr>
+      <td><span class="cut-lead">Fixed event schema and narrow test evidence.</span> The sample stream is compiled into <span class="mono">EventStream</span>; there is no schema version, upcasting, ingestion API or validation against external formats. Tests are deterministic single-process examples (custom <span class="mono">TestKit</span>), with no load, chaos, property-based or scheme-conformance testing.</td>
+      <td>Event evolution breaks replay and needs a redeploy; concurrency, crash recovery, edge cases and throughput remain unproven. Needs a versioned event contract, an ingestion boundary, and property, load and failure-injection tests.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="closing">The exercise is coherent as a deterministic rules engine, not yet as a bank ledger. The shortest path to production is not to harden all fifteen rows at once: it is to wrap the small set of rules that already produce consistent numbers in a durable log, derived projections, double-entry posting and the lifecycle controls above—then let scale work move the projections rather than the truth.</p>
+
+</body>
+</html>

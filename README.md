@@ -6,6 +6,8 @@ A six-day, append-only account ledger core for ACC-001 (AED, 2 decimal places) a
 
 No web layer, no persistence, no UI, no database, no third-party libraries. It is plain Java 8-compatible code in one package, `ledger`, built with `javac` and run with `java`. No Maven or Gradle download is needed.
 
+The standalone **Architecture & Trade-offs Document** is [`docs/architecture-and-trade-offs.pdf`](docs/architecture-and-trade-offs.pdf) (4 pages, A4). It covers what breaks at scale, value-dated entries in a UAE-licensed bank with a pre-go-live control, the authorization lifecycle, and the simplifications this build deliberately defers. It does not restate the event stream or the rule text in this README. The editable HTML source is [`docs/architecture-and-trade-offs.html`](docs/architecture-and-trade-offs.html).
+
 ## Run it
 
 From the repository root, with JDK 8 or newer on `PATH`:
@@ -123,6 +125,8 @@ scripts/
 run.sh                 compile main and print the replay
 test.sh                compile and run the 62-test suite
 failing-test.sh        compile and run the deliberate failing test
+docs/architecture-and-trade-offs.pdf   Architecture & Trade-offs Document (4 pages, A4)
+docs/architecture-and-trade-offs.html  HTML source used to render that PDF
 README.md              this file: how to run and read the replay
 NUMBERS.md             every constant, why that value and not half, and key derivations
 AMBIGUITIES.md         24 ambiguities and how each was resolved
